@@ -123,6 +123,35 @@ _推荐理由_
 
 并告知用户："图片生成中，约 30 秒/5 道菜，请稍等..."
 
+### Step 3.5（可选）：餐厅识别 + 全网搜索增强
+
+`recognize.json` 顶层有个 `restaurant` 字段：
+
+```json
+"restaurant": {
+  "name": "推断的店名 or null",
+  "confidence": 0-100,
+  "location_hint": "...",
+  "tier": "fine_dining / casual / ...",
+  "evidence": "为什么这么猜"
+}
+```
+
+**仅当 `confidence ≥ 70` 时**，做这一步增强（否则跳过）：
+
+1. 用 `WebSearch` 工具查一次：
+   ```
+   query = f"{restaurant.name} 招牌菜 必点 评价"
+   ```
+2. 提炼搜索结果（米其林状态 / 招牌菜 / 整体口碑 / 地域风格），合成 50-80 字中文 blurb
+3. 把 blurb 写回 `recognize.json` 的 `restaurant.blurb` 字段
+4. 后续 `compose_menu.py` 会自动在 SPECIALS 标题下方画一个 banner，显示店名 + blurb
+
+**不要做的**：
+- 不要对每道菜单独搜索（搜索结果质量差，且小红书反爬）
+- 不要在 confidence < 70 时硬搜（信号会很噪）
+- 不要把 blurb 写超过 80 字（banner 只画 2 行）
+
 ### Step 4：调 generate API 分批生图
 
 **每批最多 5 道菜**（后端硬限制）。如果菜多，多次调用。

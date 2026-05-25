@@ -12,10 +12,17 @@ recognized = json.load(open(f"{TMPDIR}/recognize.json"))
 dishes = recognized["dishes"]
 N = len(dishes)
 
+# Restaurant banner: shown only when restaurant.blurb is present (high-confidence identify)
+restaurant = (recognized.get("restaurant") or {})
+restaurant_name = restaurant.get("name") or ""
+restaurant_blurb = restaurant.get("blurb") or ""  # Claude fills this via WebSearch step
+HAS_BANNER = bool(restaurant_blurb)
+BANNER_H = 100 if HAS_BANNER else 0
+
 # Canvas
 W = 1280
 ROW_H = 330  # added 30px so recommend-reason (2 lines) + warning don't overlap
-TOP = 200
+TOP = 200 + BANNER_H
 BOTTOM = 60
 H = TOP + N * ROW_H + BOTTOM
 
@@ -54,6 +61,43 @@ CURRENCY_SYMBOL = {"EUR": "€", "CNY": "¥", "USD": "$", "GBP": "£", "JPY": "�
 title = "S P E C I A L S"
 draw.text((W // 2, 95), title, font=G_TITLE, anchor="mm", fill="#1a1a1a")
 draw.line((90, 155, W - 90, 155), fill="#1a1a1a", width=2)
+
+# Restaurant banner (between top line and first dish) — only if blurb set
+if HAS_BANNER:
+    banner_y = 175
+    # Restaurant name in italic serif, centered
+    if restaurant_name:
+        G_REST = font("/System/Library/Fonts/Supplemental/Georgia Italic.ttf", 28)
+        draw.text((W // 2, banner_y + 5), restaurant_name, font=G_REST, anchor="mm", fill="#1a1a1a")
+        banner_y += 30
+    # Blurb in Hiragino. Smart wrap: avoid breaking inside an ASCII word.
+    H_BLURB = ttc_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 18, index=0)
+    blurb_wrap = 38
+
+    def _smart_wrap(text, n):
+        """Wrap CJK-mixed text at n chars/line, but never break an ASCII word."""
+        lines = []
+        s = text
+        while s:
+            if len(s) <= n:
+                lines.append(s); break
+            cut = n
+            # If cutting inside an ASCII word, back up to the previous space
+            if s[cut - 1].isascii() and not s[cut - 1].isspace() \
+               and cut < len(s) and s[cut].isascii() and not s[cut].isspace():
+                back = cut
+                while back > 0 and (s[back - 1].isascii() and not s[back - 1].isspace()):
+                    back -= 1
+                if back > 0:
+                    cut = back
+            lines.append(s[:cut].rstrip())
+            s = s[cut:].lstrip()
+        return lines
+
+    blurb_lines = _smart_wrap(restaurant_blurb, blurb_wrap)[:2]
+    for li, line in enumerate(blurb_lines):
+        draw.text((W // 2, banner_y + 15 + li * 24), line,
+                  font=H_BLURB, anchor="mm", fill="#5C5040")
 
 # Image / layout dimensions
 IMG_SIZE = 230
