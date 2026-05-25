@@ -23,6 +23,44 @@ description: 拍菜单变图。给一张餐厅菜单照片（中/英/法/意/西
 - 用户在讨论菜谱（用 agent-reach 搜菜谱去）
 - 用户问"今天吃啥"（不是识别需求）
 
+## Onboarding（首次触发必走）
+
+skill 触发后，**先检查** `~/.claude/skills/menu-vision/profile.json` 是否存在：
+
+```bash
+test -f ~/.claude/skills/menu-vision/profile.json
+```
+
+**如果不存在**：先用 `AskUserQuestion` 工具问 4 个问题，再写入 profile.json，之后才进入识别流程。**不要静默跳过**——没有 profile 就丢失了个性化打星这一核心能力。
+
+### 4 个 onboarding 问题
+
+按这个 schema 调 `AskUserQuestion`：
+
+| 题号 | header | 类型 | 选项 |
+|---|---|---|---|
+| 1 | Spicy | single | 不辣 (0) / 微辣 (1) / 中辣 (2) / 较辣 (3) |
+| 2 | Allergens | multi | 无 / 花生 peanut / 海鲜 seafood / 乳制品 dairy / 麸质 gluten / 坚果 tree_nut / 鸡蛋 egg / 大豆 soy |
+| 3 | Diet | multi | 无 / 素食 vegetarian / 严格素食 vegan / 清真 halal |
+| 4 | Style | multi | 鲜咸味 / 麻辣 / 酸甜 / 清淡 |
+
+收到答案后，把"不辣 (0)" 这种 label 解析成对应数字 / enum，写入 profile.json：
+
+```json
+{
+  "max_spicy": 1,
+  "allergens": ["seafood"],
+  "dietary_restrictions": ["vegetarian"],
+  "flavor_preferences": ["咸鲜", "麻辣"],
+  "disliked_ingredients": [],
+  "budget_per_dish": null
+}
+```
+
+**用户说"重新设置口味"或"忘掉我的偏好"** 时，删除 profile.json 重新走一遍 onboarding。
+
+---
+
 ## 工作流（严格按顺序）
 
 ### Step 1：图片输入处理
