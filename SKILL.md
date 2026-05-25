@@ -1,0 +1,192 @@
+---
+name: menu-vision
+description: 拍菜单变图。给一张餐厅菜单照片（中/英/法/意/西/日等多语言），自动识别每道菜、给中文摘要、生成菜品图。用 Claude Code 替代微信小程序，桌面/Lark 里随手用。后端复用 https://backend-one-delta-77.vercel.app。触发：用户给了菜单图（路径/URL/inline 粘贴）+ 说"识别菜单 / 看菜单 / 这菜啥意思 / menu vision / 拍菜单变图"，或直接 `/menu-vision <图片>`。
+---
+
+# menu-vision skill
+
+## 用途
+
+把任意菜单照片 → 识别每道菜 + 给中文摘要 + 推荐度 + AI 生成菜品图 → 在 Claude 对话里 markdown 渲染。
+
+适合：出国旅行看不懂菜单 / 国内文学化菜名（"蚂蚁上树"是啥）/ 给朋友推荐菜。
+
+## 触发条件
+
+- 用户提供菜单图（图片路径、URL、或在 Claude.ai 里直接粘贴的图）
+- **同时**说出意图："识别菜单 / 看菜单 / 这菜单是啥 / menu vision / 拍菜单变图 / 帮我看这个菜单"
+- 或者直接 `/menu-vision <图片路径或 URL>`
+
+## 不要触发
+
+- 用户只是发了菜的图片但没说要识别（可能就是分享美食）
+- 用户在讨论菜谱（用 agent-reach 搜菜谱去）
+- 用户问"今天吃啥"（不是识别需求）
+
+## 工作流（严格按顺序）
+
+### Step 1：图片输入处理
+
+用户可能给：
+- 本地路径：`~/Desktop/menu.jpg`
+- HTTP URL：`https://...menu.png`
+- Claude.ai 里 inline 粘贴的图
+
+读取并 base64 编码：
+
+```bash
+# 本地文件
+base64 -i "$IMAGE_PATH" | tr -d '\n' > /tmp/menu_b64.txt
+
+# URL
+curl -sL "$URL" | base64 | tr -d '\n' > /tmp/menu_b64.txt
+```
+
+### Step 2：调 recognize API 识别菜单
+
+```bash
+curl -s -X POST https://backend-one-delta-77.vercel.app/api/recognize \
+  -H "Content-Type: application/json" \
+  -d "{\"imageBase64\":\"$(cat /tmp/menu_b64.txt)\"}" \
+  > /tmp/menu_recognized.json
+```
+
+返回结构（每道菜含）：
+- `name` 原文菜名
+- `canonical_name` 标准菜名（缓存归一用，"老麻婆豆腐"→"麻婆豆腐"，跨菜单共享缓存图）
+- `category` 分类
+- `description` 副标题/翻译
+- `price` + `currency`
+- `summary_zh` 中文一句话简介
+- `flavor` 主口味
+- `spicy_level` 0-3
+- `recommend` 1-5 星
+- `recommend_reason` 中文推荐理由
+- `image_prompt` 英文生图 prompt
+- `main_ingredient` (enum: meat/seafood/vegetable/...)
+- `serving_temperature` (cold/hot/room_temperature)
+- `cooking_method` (stir_fried/grilled/steamed/...)
+- `portion_size` (small/medium/large/shareable)
+- `dietary_tags` (vegetarian/vegan/gluten_free/...)
+- `calorie_level` (low/medium/high)
+
+### Step 3：先把识别结果展示给用户
+
+**别等图生成完才显示**——文字部分秒级返回，立刻 render：
+
+```markdown
+## 识别到 N 道菜
+
+### 菜名 ★★★★★
+中文一句话简介
+🌶 口味 · 价格 · 食材类型
+_推荐理由_
+```
+
+并告知用户："图片生成中，约 30 秒/5 道菜，请稍等..."
+
+### Step 4：调 generate API 分批生图
+
+**每批最多 5 道菜**（后端硬限制）。如果菜多，多次调用。
+
+```bash
+# 准备 dishes payload（含 canonical_name + image_prompt，canonical_name 触发跨菜单缓存归一）
+jq -c '[.dishes[0:5] | .[] | {name, canonical_name, description, image_prompt}]' /tmp/menu_recognized.json > /tmp/batch1.json
+
+curl -s -X POST https://backend-one-delta-77.vercel.app/api/generate \
+  -H "Content-Type: application/json" \
+  -d "{\"dishes\":$(cat /tmp/batch1.json),\"style\":\"photo\"}" \
+  > /tmp/batch1_result.json
+```
+
+返回每道菜含：
+- `imageDataUrl` —— 图 URL（Vercel Blob）或 base64 data URI
+- `from_cache` —— true 表示秒返回的缓存命中
+- `status` —— success / failed
+
+### Step 5：每批完成后立刻渲染图
+
+不要等所有批次都完才一起渲染。每完成一批，把该批的图 inline 插入对应菜下面：
+
+```markdown
+![菜名](URL)
+```
+
+如果是 `data:image/png;base64,...` 这种 inline base64，Claude.ai 网页版能直接显示。
+
+### Step 6：最终输出
+
+完整 markdown：
+
+```markdown
+# 你的图文菜单 · 共 N 道
+
+## 分类 1
+### 菜名 1 ★★★★★
+描述、tag、推荐理由
+![](URL)
+
+### 菜名 2 ★★★★
+...
+
+## 分类 2
+...
+
+---
+合计 N 道菜，¥XX 起
+```
+
+## 注意事项
+
+### 性能 + 成本
+- 识别约 8-12 秒（GPT-4o vision）
+- 生图：**OpenAI gpt-image-2 high**（最高质量档），每张 ~10-15s + **每张 $0.17**
+- 每批 5 道并发，总耗时 ≈ 10s + ceil(N/5) × 30s
+- 缓存命中（canonical_name 归一）→ ~1s + $0
+- 8 道菜首次全冷启 ≈ $1.36，重复菜全部 0 成本
+
+### 错误处理
+- 429 quota exceeded → 提示用户 OpenAI 账户额度不足
+- 500 from backend → 重试 1 次再放弃
+- 单道菜 failed → 整体继续，跳过该菜并标注 "暂无图"
+
+### 风格切换
+默认 `style=photo`（写实白底）。用户说"水彩 / 手绘" → `style=watercolor`。
+
+### 一次最多 20 道菜
+后端 cap，超过的截断 + 告知用户。
+
+## 用户体验
+
+- **快**：文字摘要 < 12s 就出，让用户立刻能看
+- **渐进**：图片一张张冒，别全憋着
+- **可读**：用 markdown 表格 / 卡片，不要堆原始 JSON
+- **简洁**：不要 echo 每个 curl 的原始输出，直接给最终结果
+
+## 不要做的
+
+- 不要装 Python / pip 包（用 bash + curl + jq 就够）
+- 不要修改后端代码（这是 skill 客户端，后端是独立部署的）
+- 不要把 base64 长字符串显示给用户（污染对话）
+- 不要做"等 30 秒才显示一切"—— 渐进式渲染是产品核心体验
+
+## 后端 API 参考
+
+- Recognize: `POST https://backend-one-delta-77.vercel.app/api/recognize`
+- Generate: `POST https://backend-one-delta-77.vercel.app/api/generate`
+- 完整字段定义看 `/Users/huihanqi/docs/prd/dish-info-architecture.md`
+
+## 分发给别人（领导/同事）
+
+skill 是纯 markdown + bash，分发 3 步：
+
+1. **拷贝 skill 目录**：把 `~/.claude/skills/menu-vision/` 整个发给对方（zip 或 git）
+2. **对方放进自己的 Claude Code skill 目录**：`~/.claude/skills/menu-vision/`
+3. **对方直接 `/menu-vision <图片路径>` 触发**
+
+不需要部署 / 不需要 API key 配置——脚本直接调你部署好的 Vercel backend，生图费用由 backend 的 OpenAI 账户付（你的钱）。
+
+如果不想让别人白嫖你的 OpenAI 余额：
+- 在 backend 加一个简单的 `Authorization: Bearer <token>` 校验
+- 给每个领导发不同的 token 限额
+- 或者在 backend 加 IP/UA 白名单
