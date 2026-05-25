@@ -85,7 +85,7 @@ def personalize_one(dish, profile):
     matched_flavors = [p for p in prefs if p and p in flavor]
     if matched_flavors:
         score += 1
-        reasons.append(f"对你口味 ({', '.join(matched_flavors)}) +1")
+        reasons.append("对你口味")
 
     # Disliked ingredients
     dislikes = set(profile.get("disliked_ingredients") or [])
@@ -105,7 +105,7 @@ def personalize_one(dish, profile):
                     break
     if hit_dislikes:
         score -= 2
-        reasons.append(f"含你不吃的: {', '.join(set(hit_dislikes))} (-2)")
+        reasons.append(f"你不吃 {', '.join(set(hit_dislikes))}")
 
     # Budget (optional)
     budget = profile.get("budget_per_dish")
@@ -113,16 +113,16 @@ def personalize_one(dish, profile):
     if budget and price:
         if price > budget * 1.5:
             score -= 1
-            reasons.append(f"超出预算 (-1)")
+            reasons.append("超预算")
         elif price <= budget * 0.7:
             score += 0.5
-            reasons.append(f"低于预算")
+            reasons.append("性价比高")
 
     # Classic boost (well-known dishes get a small bump if no negatives)
     classic = dish.get("classic_score") or 0
     if classic >= 9 and not reasons:
         score += 0.5
-        reasons.append(f"经典菜")
+        reasons.append("经典菜")
 
     score = clamp(int(round(score)), 1, 5)
     return score, warnings, reasons

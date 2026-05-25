@@ -14,7 +14,7 @@ N = len(dishes)
 
 # Canvas
 W = 1280
-ROW_H = 300
+ROW_H = 330  # added 30px so recommend-reason (2 lines) + warning don't overlap
 TOP = 200
 BOTTOM = 60
 H = TOP + N * ROW_H + BOTTOM
@@ -131,10 +131,11 @@ for i, dish in enumerate(dishes):
             )
 
     # Warning text (muted brick-red, small, no emoji — matches typographic palette)
+    # Pushed below the 2-line reason block (which ends near y+258) to avoid overlap
     if warnings:
         warn_text = " · ".join(warnings[:2])
         draw.text(
-            (TEXT_X, y + 250), warn_text,
+            (TEXT_X, y + 282), warn_text,
             font=H_WARN, fill="#B85C38"
         )
 
