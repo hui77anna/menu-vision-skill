@@ -1,0 +1,9 @@
+{
+  "_note": "Copy this file to profile.json in the same dir to enable personalized scoring. profile.json is .gitignored.",
+  "max_spicy": 3,
+  "allergens": ["peanut"],
+  "dietary_restrictions": [],
+  "flavor_preferences": ["咸鲜", "麻辣"],
+  "disliked_ingredients": ["内脏", "皮蛋", "折耳根"],
+  "budget_per_dish": null
+}

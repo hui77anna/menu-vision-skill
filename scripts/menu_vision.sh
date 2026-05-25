@@ -50,13 +50,21 @@ if [[ "$DISHES_COUNT" -eq 0 ]]; then
   exit 1
 fi
 
+# 2.5) Personalize ranking against ~/.claude/skills/menu-vision/profile.json (if exists)
+SCRIPT_DIR_INIT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+echo ""
+echo "▸ 个性化打星..."
+python3 "$SCRIPT_DIR_INIT/personalize.py" "$WORKDIR"
+
 echo ""
 echo "=== 菜单摘要 ==="
 jq -r '.dishes[] |
   "• \(.name) " +
   (if .recommend then "(" + ("★" * .recommend) + ")" else "" end) +
   "\n  " + (.summary_zh // .description // "") +
-  (if .price then "  \(.currency // "")\(.price)" else "" end)' "$WORKDIR/recognize.json"
+  (if .price then "  \(.currency // "")\(.price)" else "" end) +
+  (if .personal_warnings and (.personal_warnings | length > 0) then "\n  " + (.personal_warnings | join(" ")) else "" end) +
+  (if .personal_reasons and (.personal_reasons | length > 0) then "\n  → " + (.personal_reasons | join("; ")) else "" end)' "$WORKDIR/recognize.json"
 
 # 3) Generate images — one HTTP call per dish in parallel (bypasses Vercel 60s function timeout)
 echo ""

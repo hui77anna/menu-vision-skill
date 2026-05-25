@@ -88,6 +88,8 @@ for i, dish in enumerate(dishes):
         if img_path:
             break
 
+    warnings = dish.get("personal_warnings") or []
+
     if img_path:
         try:
             dimg = Image.open(img_path).convert("RGB")
@@ -114,11 +116,27 @@ for i, dish in enumerate(dishes):
     name = dish.get("name", "")
     draw.text((TEXT_X, y + 30), name, font=G_NAME, fill="#1a1a1a")
 
-    # 2. Stars (immediately under name, accent color)
+    # 2. Stars (always shown, even when there are warnings)
     recommend = dish.get("recommend") or 0
     if recommend:
         stars = "★" * int(recommend) + "☆" * (5 - int(recommend))
         draw.text((TEXT_X, y + 75), stars, font=G_STAR, fill="#C85A3A")
+        # Personalization adjustment tag (green for matches)
+        reasons = dish.get("personal_reasons") or []
+        if reasons:
+            tag = "  · " + "; ".join(reasons[:2])
+            draw.text(
+                (TEXT_X + 150, y + 78), tag,
+                font=H_REASON, fill="#6B8E5A"
+            )
+
+    # Warning badge (red, prominent, next to stars on the right or below)
+    if warnings:
+        warn_text = "  ".join(warnings[:2])
+        draw.text(
+            (TEXT_X, y + 250), warn_text,
+            font=H_ZH, fill="#C0392B"
+        )
 
     # 3. English summary (italic, mid-tone)
     summary_en = (dish.get("summary_en") or "").strip()
