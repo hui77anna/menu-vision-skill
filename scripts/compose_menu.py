@@ -42,11 +42,11 @@ G_NAME    = font("/System/Library/Fonts/Supplemental/Georgia Italic.ttf", 34)
 G_EN      = font("/System/Library/Fonts/Supplemental/Georgia Italic.ttf", 20)
 G_PRICE   = font("/System/Library/Fonts/Supplemental/Georgia.ttf", 28)
 G_TITLE   = font("/System/Library/Fonts/Supplemental/Georgia.ttf", 56)
-G_STAR    = font("/System/Library/Fonts/Supplemental/Georgia.ttf", 22)
-
-# Chinese — Hiragino Sans GB on macOS
+# Star glyph (U+2605) is missing in Georgia.ttf — must use a CJK font that includes it
+H_STAR    = ttc_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 22, index=0)
 H_ZH      = ttc_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 22, index=0)
 H_REASON  = ttc_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 18, index=0)
+H_WARN    = ttc_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 18, index=0)
 
 CURRENCY_SYMBOL = {"EUR": "€", "CNY": "¥", "USD": "$", "GBP": "£", "JPY": "¥"}
 
@@ -116,12 +116,12 @@ for i, dish in enumerate(dishes):
     name = dish.get("name", "")
     draw.text((TEXT_X, y + 30), name, font=G_NAME, fill="#1a1a1a")
 
-    # 2. Stars (always shown, even when there are warnings)
+    # 2. Stars (always shown). Use Hiragino so ★/☆ glyphs actually render.
     recommend = dish.get("recommend") or 0
     if recommend:
         stars = "★" * int(recommend) + "☆" * (5 - int(recommend))
-        draw.text((TEXT_X, y + 75), stars, font=G_STAR, fill="#C85A3A")
-        # Personalization adjustment tag (green for matches)
+        draw.text((TEXT_X, y + 75), stars, font=H_STAR, fill="#C85A3A")
+        # Personalization adjustment tag (green for matches, low contrast)
         reasons = dish.get("personal_reasons") or []
         if reasons:
             tag = "  · " + "; ".join(reasons[:2])
@@ -130,12 +130,12 @@ for i, dish in enumerate(dishes):
                 font=H_REASON, fill="#6B8E5A"
             )
 
-    # Warning badge (red, prominent, next to stars on the right or below)
+    # Warning text (muted brick-red, small, no emoji — matches typographic palette)
     if warnings:
-        warn_text = "  ".join(warnings[:2])
+        warn_text = " · ".join(warnings[:2])
         draw.text(
             (TEXT_X, y + 250), warn_text,
-            font=H_ZH, fill="#C0392B"
+            font=H_WARN, fill="#B85C38"
         )
 
     # 3. English summary (italic, mid-tone)

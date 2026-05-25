@@ -51,21 +51,21 @@ def personalize_one(dish, profile):
     dish_allergens = set(dish.get("allergens") or [])
     hit_allergens = allergens & dish_allergens
     if hit_allergens:
-        warnings.append(f"⚠ 含过敏原: {', '.join(hit_allergens)}")
+        warnings.append(f"含过敏原: {', '.join(hit_allergens)}")
 
     restrictions = set(profile.get("dietary_restrictions") or [])
     if restrictions:
         dish_tags = set(dish.get("dietary_tags") or [])
         if "vegetarian" in restrictions and "vegetarian" not in dish_tags:
             if dish.get("main_ingredient") in {"meat", "seafood"}:
-                warnings.append("⚠ 含肉/海鲜，非素食")
+                warnings.append("含肉/海鲜，非素食")
         if "vegan" in restrictions and "vegan" not in dish_tags:
             if dish.get("main_ingredient") in {"meat", "seafood", "egg"} or \
                "dairy" in (dish.get("allergens") or []):
-                warnings.append("⚠ 非严格素食")
+                warnings.append("非严格素食")
         if "halal" in restrictions and "halal" not in dish_tags:
             if any(w in (dish.get("name") or "") for w in ["猪", "Pork", "pork"]):
-                warnings.append("⚠ 含猪肉，非清真")
+                warnings.append("含猪肉，非清真")
 
     # ---- Soft adjustments ----
     score = float(base)
@@ -161,7 +161,7 @@ def main():
     n_warned = sum(1 for d in dishes if d.get("personal_warnings"))
     n_boosted = sum(1 for d in dishes if (d.get("personal_score") or 0) > (d.get("original_recommend") or 0))
     n_lowered = sum(1 for d in dishes if (d.get("personal_score") or 0) < (d.get("original_recommend") or 0))
-    print(f"  · ⚠ 提示: {n_warned}, ↑ 加分: {n_boosted}, ↓ 减分: {n_lowered}")
+    print(f"  · 提示: {n_warned}, ↑ 加分: {n_boosted}, ↓ 减分: {n_lowered}")
 
 
 if __name__ == "__main__":
