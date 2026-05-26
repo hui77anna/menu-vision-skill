@@ -89,9 +89,9 @@ H_WARN_SM = ttc_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 14, index=0)
 CURRENCY_SYMBOL = {"EUR": "€", "CNY": "¥", "USD": "$", "GBP": "£", "JPY": "¥"}
 
 RECOMMENDATION_LABEL = {
-    "recommend": "推荐 ✓",
+    "recommend": "推荐",
     "neutral":   "一般",
-    "skip":      "跳过 ✗",
+    "skip":      "跳过",
 }
 RECOMMENDATION_COLOR = {
     "recommend": "#4A7A3A",
@@ -301,11 +301,11 @@ def draw_col(canvas, draw, grouped_col, x_start, col_w, y_start, multi_col):
             if warnings and not multi_col:
                 row4_y = row3_y + (46 if web_review else 0) + (24 if not multi_col else 20)
                 warn_text = " · ".join(warnings[:2])
-                draw.text((text_x, row4_y), f"⚠ {warn_text}", font=warn_font, fill="#B85C38")
+                draw.text((text_x, row4_y), f"! {warn_text}", font=warn_font, fill="#B85C38")
             elif warnings and multi_col:
                 # In multi-col show warnings only if space (row3 skipped when no review)
                 if not web_review:
-                    draw.text((text_x, row3_y), f"⚠ {warnings[0]}", font=warn_font, fill="#B85C38")
+                    draw.text((text_x, row3_y), f"! {warnings[0]}", font=warn_font, fill="#B85C38")
 
             # Dotted divider
             if di < len(cat_dishes) - 1:
