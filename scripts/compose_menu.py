@@ -43,17 +43,17 @@ HAS_BANNER = bool(restaurant_blurb)
 BANNER_H = 100 if HAS_BANNER else 0
 
 # Canvas layout constants
-W = 1280
+W = 1600
 TOP = 200 + BANNER_H
 BOTTOM = 60
-LEFT_MARGIN = 60
-RIGHT_MARGIN = 60
-COL_GAP = 40
+LEFT_MARGIN = 70
+RIGHT_MARGIN = 70
+COL_GAP = 80
 
 SECTION_HEADER_H = 80
-# Single-col: 4 lines fit comfortably at ~240px; multi-col tighter at ~200px
+# Single-col: 4 lines fit comfortably at ~260px; multi-col generous at ~290px
 ROW_H_SINGLE = 260
-ROW_H_MULTI = 210
+ROW_H_MULTI = 290
 
 
 def font(path, size):
@@ -79,12 +79,12 @@ H_ZH_NAME = ttc_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 22, index=0) 
 H_ZH      = ttc_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 20, index=0)  # row2/3 body
 H_WARN    = ttc_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 18, index=0)  # row4 warnings
 
-# Fonts — multi-col (smaller)
-G_NAME_SM  = font("/System/Library/Fonts/Supplemental/Georgia Italic.ttf", 26)
-G_PRICE_SM = font("/System/Library/Fonts/Supplemental/Georgia.ttf", 22)
-H_ZH_NAME_SM = ttc_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 18, index=0)
-H_ZH_SM   = ttc_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 16, index=0)
-H_WARN_SM = ttc_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 14, index=0)
+# Fonts — multi-col (~90% of single-col, spacious feel)
+G_NAME_SM  = font("/System/Library/Fonts/Supplemental/Georgia Italic.ttf", 30)
+G_PRICE_SM = font("/System/Library/Fonts/Supplemental/Georgia.ttf", 25)
+H_ZH_NAME_SM = ttc_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 20, index=0)
+H_ZH_SM   = ttc_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 18, index=0)
+H_WARN_SM = ttc_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 16, index=0)
 
 CURRENCY_SYMBOL = {"EUR": "€", "CNY": "¥", "USD": "$", "GBP": "£", "JPY": "¥"}
 
@@ -135,22 +135,21 @@ def draw_col(canvas, draw, grouped_col, x_start, col_w, y_start, multi_col):
     row_h = ROW_H_MULTI if multi_col else ROW_H_SINGLE
 
     if multi_col:
-        img_sz     = 140
-        name_font  = G_NAME_SM
-        price_font = G_PRICE_SM
+        img_sz       = 190
+        name_font    = G_NAME_SM
+        price_font   = G_PRICE_SM
         zh_name_font = H_ZH_NAME_SM
-        body_font  = H_ZH_SM
-        warn_font  = H_WARN_SM
-        wrap_n     = 24
-        price_font = G_PRICE_SM
+        body_font    = H_ZH_SM
+        warn_font    = H_WARN_SM
+        wrap_n       = 28
     else:
-        img_sz     = 210
-        name_font  = G_NAME
-        price_font = G_PRICE
+        img_sz       = 210
+        name_font    = G_NAME
+        price_font   = G_PRICE
         zh_name_font = H_ZH_NAME
-        body_font  = H_ZH
-        warn_font  = H_WARN
-        wrap_n     = 34
+        body_font    = H_ZH
+        warn_font    = H_WARN
+        wrap_n       = 34
 
     text_x = x_start + img_sz + 20
     right_x = x_start + col_w
@@ -237,7 +236,7 @@ def draw_col(canvas, draw, grouped_col, x_start, col_w, y_start, multi_col):
             # ROW 2: 含：[ingredients list, max 8, truncated with ...]
             # =============================================
             ingredients = dish.get("ingredients") or []
-            row2_y = y + 60 if not multi_col else y + 50
+            row2_y = y + 60 if not multi_col else y + 58
             if ingredients:
                 MAX_ING = 8
                 shown = ingredients[:MAX_ING]
@@ -257,7 +256,7 @@ def draw_col(canvas, draw, grouped_col, x_start, col_w, y_start, multi_col):
             # =============================================
             web_review = (dish.get("web_review") or "").strip() or None
             web_rec = dish.get("web_recommendation") or None
-            row3_y = row2_y + (24 if not multi_col else 20)
+            row3_y = row2_y + (24 if not multi_col else 26)
 
             if web_review and not multi_col:
                 # Truncate review to fit
@@ -298,14 +297,10 @@ def draw_col(canvas, draw, grouped_col, x_start, col_w, y_start, multi_col):
             # In multi-col, skip warnings to avoid overflow
             # =============================================
             warnings = dish.get("personal_warnings") or []
-            if warnings and not multi_col:
-                row4_y = row3_y + (46 if web_review else 0) + (24 if not multi_col else 20)
+            if warnings:
+                row4_y = row3_y + (46 if (web_review and not multi_col) else 26 if web_review else 0) + 26
                 warn_text = " · ".join(warnings[:2])
                 draw.text((text_x, row4_y), f"! {warn_text}", font=warn_font, fill="#B85C38")
-            elif warnings and multi_col:
-                # In multi-col show warnings only if space (row3 skipped when no review)
-                if not web_review:
-                    draw.text((text_x, row3_y), f"! {warnings[0]}", font=warn_font, fill="#B85C38")
 
             # Dotted divider
             if di < len(cat_dishes) - 1:
