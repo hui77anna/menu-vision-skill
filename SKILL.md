@@ -90,28 +90,39 @@ curl -s -X POST https://backend-one-delta-77.vercel.app/api/recognize \
 ```
 
 返回结构（每道菜含）：
-- `name` 原文菜名
-- `name_zh` 3-10 字中文菜名翻译（新）
-- `canonical_name` 标准菜名（缓存归一用，跨菜单共享缓存图）
-- `category` 分类
-- `description` 副标题/翻译
-- `price` + `currency`
-- `summary_zh` 纯成分构成描述（不含评价形容词）
-- `summary_en` 英文成分描述
-- `flavor` 主口味
-- `spicy_level` 0-3
+
+**核心展示字段**（compose 直接渲染）：
+- `name` 原文菜名（compose 中以 Georgia Italic 大字呈现）
+- `name_zh` 3-10 字中文菜名翻译（紧贴 name 下方灰字）
+- `name_en` 英文菜名（仅当 != name 时显示，Times Italic 灰字）
+- `summary_zh` 句式描述（如"天妇罗虾配甜辣酱和酱油"，不是逗号列表也不是评价）
+- `summary_en` 同上英文版
+- `page_index` 物理页位置（双面菜单驱动双栏自适应）
+- `category` 分类（CLASSICS / BORGO SIGNATURE 等，section header 用）
+- `price` + `currency` （**菜单字面才填**，没标返回 null，绝不估算）
+
+**视觉信号字段**（compose 渲染为色点/圆圈/tag）：
+- `serving_temperature` cold/hot/room_temperature → 菜名左侧色点（蓝/红/灰）
+- `main_ingredient` meat/seafood/vegetable/egg/tofu/noodle/rice/soup/dessert/mixed → 彩色 tag
+- `spicy_level` 0-3 + `flavor` → 红色辣度点 + 口味组合 tag（硬数据约束：ingredients/name 含辣关键词才允许 ≥1）
+- `dietary_tags` vegetarian/vegan/gluten_free/contains_nuts/contains_alcohol/halal/kosher → 圆圈 icon
+
+**安全字段**（personalize.py 警告驱动）：
+- `allergens` peanut/seafood/dairy/gluten/tree_nut/egg/soy（**硬数据约束**：ingredients 含对应食材才标，否则强制 []）
+- `ingredients` 食材中文数组（4-6 项，前 3 主食材 + 第 4-6 工艺词，驱动主食材推断 + 警告匹配）
+
+**算法内部字段**（不渲染，但影响个性化）：
+- `canonical_name` 标准菜名（缓存归一）
+- `cooking_method` 烹饪方式（个性化算法用，不显示）
+- `portion_size` / `calorie_level` 保留向后兼容（不渲染）
 - `classic_score` 0-10 经典度
+- `restaurant_inferred_style` 餐厅风格 enum（驱动 image_prompt 摆盘）
 - `image_prompt` 英文生图 prompt
-- `ingredients` 食材中文数组（5-10个）
-- `main_ingredient` (enum: meat/seafood/vegetable/...)
-- `serving_temperature` (cold/hot/room_temperature)
-- `cooking_method` (stir_fried/grilled/steamed/...)
-- `portion_size` (small/medium/large/shareable)
-- `dietary_tags` (vegetarian/vegan/gluten_free/...)
-- `allergens` (peanut/seafood/dairy/...)
-- `calorie_level` (low/medium/high)
-- `web_review` 25-40字真实评价（Step 3.4 写入，可能为 null）
-- `web_recommendation` recommend/neutral/skip/null（Step 3.4 写入）
+- `description` 菜单字面副标题
+
+**Step 3.4 写入**：
+- `web_review` 25-40 字真实评价（可能为 null）
+- `web_recommendation` recommend/neutral/skip/null
 
 ### Step 3：先把识别结果展示给用户
 
@@ -242,34 +253,48 @@ curl -s -X POST https://backend-one-delta-77.vercel.app/api/generate \
 
 如果是 `data:image/png;base64,...` 这种 inline base64，Claude.ai 网页版能直接显示。
 
-### Step 6：最终输出
+### Step 6：最终输出 — 调用 compose_menu.py 生成菜单图
 
-完整 markdown：
-
-```markdown
-# 你的图文菜单 · 共 N 道
-
-## 分类 1
-### 原文菜名（中文菜名）
-含：食材1、食材2、食材3...
-评价：xxx · 推荐 ✓
-🌶 口味 · 价格
-![](URL)
-
-### 菜名 2 ...
-
-## 分类 2
-...
-
----
-合计 N 道菜，¥XX 起
+**调用方式**：
+```bash
+python3 ~/.claude/skills/menu-vision/scripts/compose_menu.py <work_dir>
 ```
+
+`work_dir` 须含 `recognize.json` + `dish_{i}_*.png/jpg`。输出 `<work_dir>/menu_compiled.png`。
+
+**输出版式（当前 design language）**：
+
+- **白底**（`#FFFFFF`）+ 米色细虚线菜间分隔
+- **顶部** "MENU" 标题（Georgia 56px） + 横线 + restaurant banner（confidence ≥ 70 时）
+- **布局**：根据 page_index 自适应——
+  - 全部 page=1 → 单栏 1280 宽
+  - 出现 page=2 → 双栏 1600 宽（左 page1 / 右 page2）
+  - 三折页 → 三栏（按需放大）
+- **每道菜**（从上到下）：
+  - 大图 380px 高（4:3 aspect，aspectFill 居中裁切）
+  - 分类标签（如 "CLASSICS"，14px Hiragino 灰字 uppercase）
+  - **菜名行**：色点（温度 6px 直径）+ Georgia Italic 32px 菜名 + dietary 圆圈（V/VG/GF/N/A/H/K 22px 直径填色圆圈）
+  - 中文翻译（15px Hiragino 灰）
+  - 英文菜名（仅当 != name 时，13-15px Times Italic 灰）
+  - **summary_zh 句式**（16px Hiragino 中灰，如"天妇罗虾配甜辣酱和酱油"）
+  - **彩色 tag 行**：
+    - 食材主类（main_ingredient 决定颜色：肉 #F5E6DC / 海鲜 #DCE9F0 / 蔬菜 #DDF0DC / 蛋 #FBF3D0 等）
+    - 辣度+口味 tag（spicy_level ≥1 时红点+口味；=0 时只显示 flavor）
+    - 价格 tag（sage 绿字 #8A9E7A + 浅黄底，仅当 price 非 null）
+  - 个性化警告（红字带左红条，仅当 personal_warnings 非空）
+  - 米色细虚线分隔下一道菜
+
+**不再渲染**（已删，但字段保留）：
+- 星级 ★（v4 用户取消）
+- recommend_reason 灰字（用户嫌套话）
+- 食材列表"含：xx、yy、zz"（被 summary_zh 句式替代）
+- portion_size / calorie_level / cooking_method tags（PM 审查删，信噪比太低）
 
 ## 注意事项
 
 ### 性能 + 成本
 - 识别约 8-12 秒（GPT-4o vision）
-- 生图：**OpenAI gpt-image-2 high**（最高质量档），每张 ~10-15s + **每张 $0.17**
+- 生图：**OpenAI gpt-image-2 medium**（cost/quality 平衡），每张 ~10-15s + **每张 $0.04**
 - 每批 5 道并发，总耗时 ≈ 10s + ceil(N/5) × 30s
 - 缓存命中（canonical_name 归一）→ ~1s + $0
 - 8 道菜首次全冷启 ≈ $1.36，重复菜全部 0 成本
