@@ -132,9 +132,22 @@ def _font(path, size, index=0):
     except Exception:
         return ImageFont.load_default()
 
-# Dish name: Georgia Italic — matching the early "fine-dining paper menu" look
+# Dish name: Georgia Italic for ASCII (paper-menu look), Songti for CJK (Georgia
+# has no CJK glyphs and renders Chinese as tofu boxes).
 F_NAME_LG  = _font("/System/Library/Fonts/Supplemental/Georgia Italic.ttf", LINE_NAME_LG)
 F_NAME_SM  = _font("/System/Library/Fonts/Supplemental/Georgia Italic.ttf", LINE_NAME_SM)
+F_NAME_LG_CJK = _font("/System/Library/Fonts/Songti.ttc", LINE_NAME_LG, index=1)
+F_NAME_SM_CJK = _font("/System/Library/Fonts/Songti.ttc", LINE_NAME_SM, index=1)
+
+
+def _has_cjk(text):
+    """Return True if any character is in the CJK Unified Ideographs ranges."""
+    return any(
+        '一' <= c <= '鿿'           # CJK Unified Ideographs
+        or '぀' <= c <= 'ヿ'         # Hiragana + Katakana
+        or '가' <= c <= '힯'         # Hangul
+        for c in text
+    )
 
 F_HIR_LG   = _font("/System/Library/Fonts/Hiragino Sans GB.ttc", LINE_ZH, index=0)
 F_HIR_SM   = _font("/System/Library/Fonts/Hiragino Sans GB.ttc", 13, index=0)
@@ -357,6 +370,9 @@ def draw_dish(canvas, draw, dish, dish_idx, x, y, col_w, multi_col, tmpdir, is_l
     }
     TEMP_DOT_D = 6    # dot diameter px
     name_str = dish.get("name", "")
+    # Swap font if dish name contains CJK characters — Georgia has no CJK glyphs
+    if _has_cjk(name_str):
+        name_f = F_NAME_SM_CJK if multi_col else F_NAME_LG_CJK
     name_lines = wrap_cjk(draw, name_str, name_f, text_w)
     temp_key = (dish.get("serving_temperature") or "").strip()
     dot_color = TEMP_DOT_COLORS.get(temp_key)
