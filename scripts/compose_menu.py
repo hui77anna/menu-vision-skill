@@ -105,7 +105,7 @@ LINE_WARN     = 13        # warning line
 # Spacing between text elements (tight flow)
 GAP_IMG_TEXT  = 16        # image → first text line
 GAP_CAT_NAME  = 6         # category label → dish name
-GAP_NAME_ZH   = 2         # name → name_zh
+GAP_NAME_ZH   = 10        # name → name_zh / name_en (CJK names render taller than font.size)
 GAP_ZH_EN     = 2         # name_zh → name_en
 GAP_EN_SUM    = 4         # name_en (or zh if no en) → summary
 GAP_SUM_TAGS  = 12        # summary → tag row
