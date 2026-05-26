@@ -237,10 +237,10 @@ def wrap_cjk(draw, text, font, max_w):
 # ============================================================
 def card_content_lines(dish):
     """Count extra lines below the main name block for height estimation."""
-    has_ing  = bool(dish.get("ingredients"))
-    has_warn = bool(dish.get("personal_warnings"))
+    has_summary = bool((dish.get("summary_zh") or "").strip())
+    has_warn    = bool(dish.get("personal_warnings"))
     # tags row: always 1 line
-    return 1 + int(has_ing) + int(has_warn)
+    return 1 + int(has_summary) + int(has_warn)
 
 
 def estimate_card_h(dish, card_w, multi_col):
@@ -272,8 +272,8 @@ def estimate_card_h(dish, card_w, multi_col):
     if dish.get("name_en") and dish.get("name_en") != dish.get("name"):
         h += LINE_NAME_EN + 4
 
-    # ingredients
-    if dish.get("ingredients"):
+    # summary_zh
+    if (dish.get("summary_zh") or "").strip():
         h += LINE_ING + 4
 
     # tags row
@@ -375,13 +375,10 @@ def draw_card(canvas, draw, dish, dish_idx, x, y, card_w, multi_col, tmpdir):
     if name_en and name_en.lower() != name_str.lower():
         elements.append(("en", name_en))
 
-    # ingredients
-    ingredients = dish.get("ingredients") or []
-    if ingredients:
-        MAX_ING = 7
-        shown = ingredients[:MAX_ING]
-        ing_str = "含：" + "、".join(shown) + ("…" if len(ingredients) > MAX_ING else "")
-        elements.append(("ing", ing_str))
+    # summary_zh (sentence description, replaces "含：..." ingredient list)
+    summary_zh = (dish.get("summary_zh") or "").strip()
+    if summary_zh:
+        elements.append(("summary", summary_zh))
 
     # tags row
     elements.append(("tags", dish))
@@ -403,7 +400,7 @@ def draw_card(canvas, draw, dish, dish_idx, x, y, card_w, multi_col, tmpdir):
             return hir_f.size + 4
         elif el_type == "en":
             return en_f.size + 4
-        elif el_type == "ing":
+        elif el_type == "summary":
             return hir_f.size + 4
         elif el_type == "tags":
             return TAG_H + 12
@@ -479,8 +476,8 @@ def draw_card(canvas, draw, dish, dish_idx, x, y, card_w, multi_col, tmpdir):
                       fill=hex_to_rgb(COLOR_TEXT_MUTED))
             abs_y += en_f.size + 4
 
-        elif et == "ing":
-            # Truncate if too wide
+        elif et == "summary":
+            # Sentence description (summary_zh) — truncate if too wide
             display = ed
             while text_width(draw, display, hir_f) > text_w and len(display) > 4:
                 display = display[:-2] + "…"
@@ -506,7 +503,14 @@ def draw_card(canvas, draw, dish, dish_idx, x, y, card_w, multi_col, tmpdir):
                 tx, _ = draw_tag(draw, tx, abs_y, cook_label,
                                   TAG_DEFAULT, tag_f, TAG_H, TAG_PAD_X, TAG_RADIUS)
 
-            # ---- spicy tag ----
+            # ---- portion size tag ----
+            portion = d.get("portion_size") or ""
+            portion_label = PORTION_LABEL.get(portion)
+            if portion_label:
+                tx, _ = draw_tag(draw, tx, abs_y, portion_label,
+                                  TAG_DEFAULT, tag_f, TAG_H, TAG_PAD_X, TAG_RADIUS)
+
+            # ---- spicy/flavor tag ----
             spicy = d.get("spicy_level") or 0
             if spicy and spicy >= 1:
                 dots = "●" * min(int(spicy), 3)
@@ -518,20 +522,12 @@ def draw_card(canvas, draw, dish, dish_idx, x, y, card_w, multi_col, tmpdir):
                 tx, _ = draw_tag(draw, tx, abs_y, d["flavor"],
                                   TAG_DEFAULT, tag_f, TAG_H, TAG_PAD_X, TAG_RADIUS)
 
-            # ---- dietary tags (small circles) ----
-            dietary = d.get("dietary_tags") or []
-            for dtag in dietary[:2]:
-                dl = DIETARY_LABEL.get(dtag)
-                if dl:
-                    dc = DIETARY_COLORS.get(dtag, ("#888", "#888"))
-                    circle_r = TAG_H // 2
-                    cx2, cy2 = tx + circle_r, abs_y + circle_r
-                    draw.ellipse((tx, abs_y, tx + TAG_H, abs_y + TAG_H),
-                                 outline=hex_to_rgb(dc[0]), width=1,
-                                 fill=hex_to_rgb(COLOR_CARD))
-                    draw.text((cx2, cy2), dl, font=_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 11, 0),
-                              anchor="mm", fill=hex_to_rgb(dc[1]))
-                    tx += TAG_H + TAG_GAP
+            # ---- calorie tag ----
+            cal = d.get("calorie_level") or ""
+            cal_label = CALORIE_LABEL.get(cal)
+            if cal_label:
+                tx, _ = draw_tag(draw, tx, abs_y, cal_label,
+                                  TAG_CALORIE, tag_f, TAG_H, TAG_PAD_X, TAG_RADIUS)
 
             # ---- price tag ----
             price = d.get("price")
@@ -545,6 +541,21 @@ def draw_card(canvas, draw, dish, dish_idx, x, y, card_w, multi_col, tmpdir):
                 price_label = f"{sym}{ps}" if sym else ps
                 tx, _ = draw_tag(draw, tx, abs_y, price_label,
                                   TAG_PRICE, tag_f, TAG_H, TAG_PAD_X, TAG_RADIUS)
+
+            # ---- dietary tags (small circles, after price) ----
+            dietary = d.get("dietary_tags") or []
+            for dtag in dietary[:2]:
+                dl = DIETARY_LABEL.get(dtag)
+                if dl:
+                    dc = DIETARY_COLORS.get(dtag, ("#888", "#888"))
+                    circle_r = TAG_H // 2
+                    cx2, cy2 = tx + circle_r, abs_y + circle_r
+                    draw.ellipse((tx, abs_y, tx + TAG_H, abs_y + TAG_H),
+                                 outline=hex_to_rgb(dc[0]), width=1,
+                                 fill=hex_to_rgb(COLOR_CARD))
+                    draw.text((cx2, cy2), dl, font=_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 11, 0),
+                              anchor="mm", fill=hex_to_rgb(dc[1]))
+                    tx += TAG_H + TAG_GAP
 
             abs_y += TAG_H + 12
 
