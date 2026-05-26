@@ -12,7 +12,7 @@ from collections import OrderedDict
 # ============================================================
 # Design Tokens
 # ============================================================
-COLOR_CANVAS       = "#F5EDD8"   # page background (warm beige, matches user reference)
+COLOR_CANVAS       = "#FFFFFF"   # page background (white)
 COLOR_TEXT_PRIMARY = "#2A2218"   # 菜名、主文字
 COLOR_TEXT_MID     = "#5C5040"   # 中强度文字
 COLOR_TEXT_MUTED   = "#9A8B6A"   # 分类标签、英文副名
