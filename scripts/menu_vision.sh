@@ -30,7 +30,8 @@ fi
 
 # 2) Recognize (GPT-4o vision)
 echo "▸ 识别菜单（~10s）..."
-jq -n --arg b64 "$(cat $WORKDIR/img.b64)" '{imageBase64: $b64}' > "$WORKDIR/recognize_req.json"
+# Use --rawfile (reads from file path) to avoid "Argument list too long" on large images
+jq -n --rawfile b64 "$WORKDIR/img.b64" '{imageBase64: $b64}' > "$WORKDIR/recognize_req.json"
 curl -s -X POST "$BACKEND/api/recognize" \
   -H "Content-Type: application/json" \
   -d @"$WORKDIR/recognize_req.json" \

@@ -13,9 +13,10 @@ recognized = json.load(open(f"{TMPDIR}/recognize.json"))
 dishes = recognized["dishes"]
 N = len(dishes)
 
-# Detect multi-page layout
+# Layout: mirror the source menu's physical structure.
+# Single-page menu → 1 column. Double-page → 2 columns. Up to 4 panels supported.
 max_page = max((d.get("page_index") or 1) for d in dishes)
-N_COLS = max(1, min(max_page, 4))  # cap at 4 columns
+N_COLS = max(1, min(max_page, 4))
 
 # Group dishes by page_index then by category within each page
 def group_by_category(dish_list):
@@ -42,8 +43,9 @@ restaurant_blurb = restaurant.get("blurb") or ""
 HAS_BANNER = bool(restaurant_blurb)
 BANNER_H = 100 if HAS_BANNER else 0
 
-# Canvas layout constants
-W = 1600
+# Canvas layout constants.
+# Single column → 1280. Multi-column → 1600 (wider canvas for two side-by-side panels).
+W = 1280 if max_page == 1 else 1600
 TOP = 200 + BANNER_H
 BOTTOM = 60
 LEFT_MARGIN = 70
@@ -52,8 +54,8 @@ COL_GAP = 80
 
 SECTION_HEADER_H = 80
 # Single-col: 4 lines fit comfortably at ~260px; multi-col generous at ~290px
-ROW_H_SINGLE = 260
-ROW_H_MULTI = 290
+ROW_H_SINGLE = 210  # tightened: most dishes only show name+zh+ingredients (no review/warning)
+ROW_H_MULTI = 220
 
 
 def font(path, size):
@@ -206,17 +208,13 @@ def draw_col(canvas, draw, grouped_col, x_start, col_w, y_start, multi_col):
             if multi_col and len(name_orig) > 26:
                 name_orig = name_orig[:25] + "…"
 
+            # Original name on its own line
             draw.text((text_x, y + 22), name_orig, font=name_font, fill="#1a1a1a")
 
+            # Chinese name on the line BELOW (not side-by-side)
             if name_zh:
-                # Measure original name width to place zh name after it
-                try:
-                    bbox = draw.textbbox((0, 0), name_orig, font=name_font)
-                    name_orig_w = bbox[2] - bbox[0]
-                except Exception:
-                    name_orig_w = len(name_orig) * (26 if multi_col else 18)
-                zh_x = text_x + name_orig_w + 12
-                draw.text((zh_x, y + 28), name_zh, font=zh_name_font, fill="#777777")
+                zh_offset_y = 56 if multi_col else 60
+                draw.text((text_x, y + zh_offset_y), name_zh, font=zh_name_font, fill="#777777")
 
             # Price (right-aligned)
             price = dish.get("price")
@@ -236,7 +234,9 @@ def draw_col(canvas, draw, grouped_col, x_start, col_w, y_start, multi_col):
             # ROW 2: 含：[ingredients list, max 8, truncated with ...]
             # =============================================
             ingredients = dish.get("ingredients") or []
-            row2_y = y + 60 if not multi_col else y + 58
+            # ROW 2 must sit below the Chinese name (which is at y+56 in multi / y+60 in single).
+            # Add ~32px breathing room so they don't overlap.
+            row2_y = y + 92 if not multi_col else y + 90
             if ingredients:
                 MAX_ING = 8
                 shown = ingredients[:MAX_ING]
