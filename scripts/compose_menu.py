@@ -392,9 +392,9 @@ def draw_dish(canvas, draw, dish, dish_idx, x, y, col_w, multi_col, tmpdir, is_l
         cur_y += name_f.size + 4
     cur_y += GAP_NAME_ZH - 4  # offset the extra 4 already added
 
-    # ---- name_zh (Hiragino muted) ----
+    # ---- name_zh (Hiragino muted) — skip if identical to name (avoids overlap on Chinese menus) ----
     name_zh = (dish.get("name_zh") or "").strip()
-    if name_zh:
+    if name_zh and name_zh != name_str:
         draw.text((text_x, cur_y), name_zh, font=hir_f,
                   fill=hex_to_rgb(COLOR_TEXT_MUTED))
         cur_y += hir_f.size + GAP_ZH_EN
