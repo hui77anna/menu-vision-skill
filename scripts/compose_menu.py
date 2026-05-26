@@ -308,7 +308,8 @@ def draw_dish(canvas, draw, dish, dish_idx, x, y, col_w, multi_col, tmpdir, is_l
     cur_y = y
 
     # ---- Image: paste directly onto 米黄 canvas (no white card wrapper) ----
-    fallback_bg = hex_to_rgb("#EDE3C8")
+    # Image region background matches canvas so aspectFit padding is invisible
+    fallback_bg = hex_to_rgb(COLOR_CANVAS)
     img_region = Image.new("RGB", (col_w, img_h), fallback_bg)
 
     img_path = None
