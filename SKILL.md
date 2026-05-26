@@ -324,6 +324,62 @@ python3 ~/.claude/skills/menu-vision/scripts/compose_menu.py <work_dir>
 - 不要把 base64 长字符串显示给用户（污染对话）
 - 不要做"等 30 秒才显示一切"—— 渐进式渲染是产品核心体验
 
+## 已知坑（每次修改 compose_menu.py 前必看，不要重蹈）
+
+### 坑 1：CJK 菜名渲染成方框 □□□□
+
+**触发**：菜单是纯中文 / 日文 / 韩文，菜名字段含 CJK 字符。
+
+**原因**：菜名默认用 `Georgia Italic` 字体（追求 fine-dining paper menu 风），但 **Georgia 没有 CJK glyph**，PIL 渲染为豆腐方框。
+
+**修复（已实施）**：`compose_menu.py` 用 `_has_cjk(name_str)` 判断，含 CJK 时 swap 为 `Songti.ttc index=1`（Bold weight）。Songti 既支持中文又有衬线感，跟 Georgia 风格协调。
+
+**未来扩展**：日文菜单（含平假名/片假名）也走同一路径，Songti 能渲染 Hiragana / Katakana。韩文（Hangul）Songti 不一定支持，需要额外加 `Apple SD Gothic Neo` fallback。
+
+### 坑 2：name 跟 name_zh 内容相同导致重叠
+
+**触发**：中文菜单的 dish.name = "红炖龙趸"，GPT-4o 也填 name_zh = "红炖龙趸"（中文菜名不需要翻译）。
+
+**原因**：compose 先画 name 大字，紧接着画 name_zh 小字。两者文字相同+位置紧贴 = 视觉重叠。
+
+**修复（已实施）**：`if name_zh and name_zh != name_str` —— 相同时跳过 name_zh 渲染。
+
+**类似 pattern**：name_en 已有同样判断 `name_en.lower() != name_str.lower()`，保持一致。
+
+### 坑 3：CJK 字符渲染高度超出 `font.size` 边界
+
+**触发**：菜名是中文，下一行（name_en italic 或 name_zh）紧贴菜名底部叠加。
+
+**原因**：PIL 用 `font.size` 计算 cur_y 增量，但**中文字 Songti 实际渲染上下溢出 baseline 约 5-8px**（vs ASCII 字符贴 baseline）。GAP_NAME_ZH=2 对英文菜名够，对中文菜名不够。
+
+**修复（已实施）**：`GAP_NAME_ZH = 10`（vs 之前 2），CJK 余量足够。
+
+**通用规则**：所有 CJK 文本行下方 padding 至少 `font.size * 0.3`（不要直接 +2/+4）。
+
+### 坑 4：图片 aspectFill 居中裁切导致碗沿被切
+
+**触发**：OpenAI gpt-image-2 输出 1024×1024 正方形图，compose 用 4:3 区域 aspectFill 显示 → 上下各切掉 ~25%。
+
+**修复（已实施）**：改用 **aspectFit**（scale = min 而非 max），图按比例缩到完整显示，多余空间用 canvas 同色背景填充（不可见）。`fallback_bg = COLOR_CANVAS`。
+
+### 坑 5：template string 反引号破坏 backend prompt
+
+**触发**：在 backend `recognize/route.ts` 的 SYSTEM_PROMPT 里写 markdown code block 用反引号 `\`...\``。整个 SYSTEM_PROMPT 是 template string 用反引号包，内部反引号会闭合 string。
+
+**修复**：prompt 里**不要用反引号**包代码示例。改用普通引号或括号。
+
+### 坑 6：菜单图路径含中文 / 空格 导致 base64 / cp 失败
+
+**触发**：用户拍菜单存到 `~/Desktop/截屏xxx.jpeg`，shell 命令路径里有中文 + 空格 + macOS App Management 权限。
+
+**修复**：进入 menu_vision.sh 前先 `cp` 到 `/tmp/qa.jpg`（纯 ASCII 路径），避开 shell 转义 + 权限问题。
+
+### 坑 7：jq --arg 传超大 base64 触发 "Argument list too long"
+
+**触发**：图片大（> 200KB base64）+ 用 `jq -n --arg b64 "$(cat ...)"` 通过命令行参数传，超过 shell ARG_MAX (256KB)。
+
+**修复（已在 menu_vision.sh）**：用 `jq --rawfile b64 path` 从文件读，绕开命令行参数限制。
+
 ## 后端 API 参考
 
 - Recognize: `POST https://backend-one-delta-77.vercel.app/api/recognize`
