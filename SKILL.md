@@ -91,22 +91,27 @@ curl -s -X POST https://backend-one-delta-77.vercel.app/api/recognize \
 
 返回结构（每道菜含）：
 - `name` 原文菜名
-- `canonical_name` 标准菜名（缓存归一用，"老麻婆豆腐"→"麻婆豆腐"，跨菜单共享缓存图）
+- `name_zh` 3-10 字中文菜名翻译（新）
+- `canonical_name` 标准菜名（缓存归一用，跨菜单共享缓存图）
 - `category` 分类
 - `description` 副标题/翻译
 - `price` + `currency`
-- `summary_zh` 中文一句话简介
+- `summary_zh` 纯成分构成描述（不含评价形容词）
+- `summary_en` 英文成分描述
 - `flavor` 主口味
 - `spicy_level` 0-3
-- `recommend` 1-5 星
-- `recommend_reason` 中文推荐理由
+- `classic_score` 0-10 经典度
 - `image_prompt` 英文生图 prompt
+- `ingredients` 食材中文数组（5-10个）
 - `main_ingredient` (enum: meat/seafood/vegetable/...)
 - `serving_temperature` (cold/hot/room_temperature)
 - `cooking_method` (stir_fried/grilled/steamed/...)
 - `portion_size` (small/medium/large/shareable)
 - `dietary_tags` (vegetarian/vegan/gluten_free/...)
+- `allergens` (peanut/seafood/dairy/...)
 - `calorie_level` (low/medium/high)
+- `web_review` 25-40字真实评价（Step 3.4 写入，可能为 null）
+- `web_recommendation` recommend/neutral/skip/null（Step 3.4 写入）
 
 ### Step 3：先把识别结果展示给用户
 
@@ -115,13 +120,69 @@ curl -s -X POST https://backend-one-delta-77.vercel.app/api/recognize \
 ```markdown
 ## 识别到 N 道菜
 
-### 菜名 ★★★★★
-中文一句话简介
-🌶 口味 · 价格 · 食材类型
-_推荐理由_
+### 原文菜名（中文菜名）
+含：食材1、食材2、食材3...
+口味 · 价格 · 食材类型
 ```
 
 并告知用户："图片生成中，约 30 秒/5 道菜，请稍等..."
+
+### Step 3.4：每道菜 WebSearch 评价（新）
+
+在展示识别结果之后、生图之前，对每道菜获取真实网友评价。
+
+**流程**：
+
+1. **并行查缓存**：对 recognize.json 的每道菜，并行 GET backend：
+   ```bash
+   curl -s "https://backend-one-delta-77.vercel.app/api/dish-review?canonical_name=Eggs+Benedict"
+   # 返回 {"cached": true/false, "data": {...} or null}
+   ```
+
+2. **缓存命中** → 直接写回 dish 的 `web_review` + `web_recommendation` 字段。
+
+3. **缓存 miss 的菜** → invoke `WebSearch` 工具，每道菜独立搜索：
+   ```
+   query = "{canonical_name} {restaurant_name?} 评价 推荐"
+   # 例：query = "Eggs Benedict Borgo Egnazia 评价 推荐"
+   # 若无 restaurant_name：query = "Eggs Benedict breakfast 评价"
+   ```
+   取搜索结果前 5 条（title + snippet），不需要完整页面内容。
+
+4. **批量 POST 合成评价**：把所有缓存 miss 的菜及其搜索结果一次 POST 给 backend：
+   ```bash
+   curl -s -X POST https://backend-one-delta-77.vercel.app/api/dish-review \
+     -H "Content-Type: application/json" \
+     -d '{
+       "dishes": [
+         {
+           "canonical_name": "Eggs Benedict",
+           "restaurant_name": "Borgo Egnazia",
+           "search_results": [
+             {"title": "...", "snippet": "...", "url": "..."},
+             ...
+           ]
+         }
+       ]
+     }' > /tmp/dish_reviews.json
+   # 返回 {"results": [{"canonical_name": "...", "web_review": "...", "web_recommendation": "recommend"}]}
+   ```
+
+5. **写回 recognize.json**：把所有 dish 的 web_review + web_recommendation 写入对应 dish 对象，然后保存文件：
+   ```python
+   # 伪代码
+   for dish in dishes:
+       review = reviews_map.get(dish["canonical_name"])
+       if review:
+           dish["web_review"] = review["web_review"]
+           dish["web_recommendation"] = review["web_recommendation"]
+   ```
+
+**注意事项**：
+- WebSearch 只对缓存 miss 的菜触发，命中的秒返回不搜索
+- 搜索结果为空或无关 → backend 返回 web_review: null，前端不渲染评价行（正常）
+- 整个 Step 3.4 耗时约 3-8 秒（并行搜 + 一次 GPT-4o 合成），不阻塞图片生成
+- 搜索 query 用英文菜名 + 中文关键词（评价/推荐）效果更好
 
 ### Step 3.5（可选）：餐厅识别 + 全网搜索增强
 
@@ -189,12 +250,13 @@ curl -s -X POST https://backend-one-delta-77.vercel.app/api/generate \
 # 你的图文菜单 · 共 N 道
 
 ## 分类 1
-### 菜名 1 ★★★★★
-描述、tag、推荐理由
+### 原文菜名（中文菜名）
+含：食材1、食材2、食材3...
+评价：xxx · 推荐 ✓
+🌶 口味 · 价格
 ![](URL)
 
-### 菜名 2 ★★★★
-...
+### 菜名 2 ...
 
 ## 分类 2
 ...
