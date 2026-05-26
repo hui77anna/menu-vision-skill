@@ -12,7 +12,7 @@ from collections import OrderedDict
 # ============================================================
 # Design Tokens
 # ============================================================
-COLOR_CANVAS       = "#F5EDD8"   # page background (米黄)
+COLOR_CANVAS       = "#FFFFFF"   # page background (white, paper-menu style)
 COLOR_TEXT_PRIMARY = "#2A2218"   # 菜名、主文字
 COLOR_TEXT_MID     = "#5C5040"   # 中强度文字
 COLOR_TEXT_MUTED   = "#9A8B6A"   # 分类标签、英文副名
@@ -132,8 +132,9 @@ def _font(path, size, index=0):
     except Exception:
         return ImageFont.load_default()
 
-F_NAME_LG  = _font("/System/Library/Fonts/Songti.ttc",  LINE_NAME_LG, index=1)
-F_NAME_SM  = _font("/System/Library/Fonts/Songti.ttc",  LINE_NAME_SM, index=1)
+# Dish name: Georgia Italic — matching the early "fine-dining paper menu" look
+F_NAME_LG  = _font("/System/Library/Fonts/Supplemental/Georgia Italic.ttf", LINE_NAME_LG)
+F_NAME_SM  = _font("/System/Library/Fonts/Supplemental/Georgia Italic.ttf", LINE_NAME_SM)
 
 F_HIR_LG   = _font("/System/Library/Fonts/Hiragino Sans GB.ttc", LINE_ZH, index=0)
 F_HIR_SM   = _font("/System/Library/Fonts/Hiragino Sans GB.ttc", 13, index=0)
