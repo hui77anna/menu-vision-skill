@@ -322,14 +322,15 @@ def draw_dish(canvas, draw, dish, dish_idx, x, y, col_w, multi_col, tmpdir, is_l
         try:
             dimg = Image.open(img_path).convert("RGB")
             src_w, src_h = dimg.size
-            scale = max(col_w / src_w, img_h / src_h)
+            # aspectFit: scale image to fit within (col_w, img_h) without cropping.
+            # Centered with canvas-color padding on the shorter axis.
+            scale = min(col_w / src_w, img_h / src_h)
             new_w = int(src_w * scale)
             new_h = int(src_h * scale)
             dimg = dimg.resize((new_w, new_h), Image.LANCZOS)
-            cx_ = (new_w - col_w) // 2
-            cy_ = (new_h - img_h) // 2
-            dimg = dimg.crop((cx_, cy_, cx_ + col_w, cy_ + img_h))
-            img_region.paste(dimg, (0, 0))
+            paste_x = (col_w - new_w) // 2
+            paste_y = (img_h - new_h) // 2
+            img_region.paste(dimg, (paste_x, paste_y))
         except Exception as e:
             print(f"  ! image load error dish {dish_idx}: {e}")
             d2 = ImageDraw.Draw(img_region)
