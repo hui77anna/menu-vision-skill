@@ -347,11 +347,29 @@ def draw_dish(canvas, draw, dish, dish_idx, x, y, col_w, multi_col, tmpdir, is_l
                   fill=hex_to_rgb(COLOR_TEXT_MUTED))
         cur_y += LINE_CAT + GAP_CAT_NAME
 
-    # ---- Dish name (Songti Bold, large) ----
+    # ---- Dish name (Georgia Italic) with serving_temperature dot prefix ----
+    TEMP_DOT_COLORS = {
+        "hot":              "#D94F3D",   # red
+        "cold":             "#3A78B0",   # blue
+        "room_temperature": "#9A8B6A",   # grey-tan
+    }
+    TEMP_DOT_D = 6    # dot diameter px
     name_str = dish.get("name", "")
     name_lines = wrap_cjk(draw, name_str, name_f, text_w)
-    for ln in name_lines:
-        draw.text((text_x, cur_y), ln, font=name_f,
+    temp_key = (dish.get("serving_temperature") or "").strip()
+    dot_color = TEMP_DOT_COLORS.get(temp_key)
+
+    for line_idx, ln in enumerate(name_lines):
+        line_x = text_x
+        line_y = cur_y
+        # Draw temperature dot only on the first name line, vertically centered
+        if line_idx == 0 and dot_color:
+            dot_x = line_x
+            dot_y = line_y + (name_f.size - TEMP_DOT_D) // 2
+            draw.ellipse((dot_x, dot_y, dot_x + TEMP_DOT_D, dot_y + TEMP_DOT_D),
+                         fill=hex_to_rgb(dot_color))
+            line_x += TEMP_DOT_D + 5   # indent text past the dot
+        draw.text((line_x, line_y), ln, font=name_f,
                   fill=hex_to_rgb(COLOR_TEXT_PRIMARY))
         cur_y += name_f.size + 4
     cur_y += GAP_NAME_ZH - 4  # offset the extra 4 already added
@@ -396,17 +414,9 @@ def draw_dish(canvas, draw, dish, dish_idx, x, y, col_w, multi_col, tmpdir, is_l
         label = INGREDIENT_LABEL.get(main_ing, main_ing)
         tx = draw_tag(draw, tx, cur_y, label, INGREDIENT_TAG[main_ing], tag_f)
 
-    # cooking method
-    cook = d.get("cooking_method") or ""
-    cook_label = COOKING_LABEL.get(cook)
-    if cook_label:
-        tx = draw_tag(draw, tx, cur_y, cook_label, TAG_DEFAULT, tag_f)
-
-    # portion size
-    portion = d.get("portion_size") or ""
-    portion_label = PORTION_LABEL.get(portion)
-    if portion_label:
-        tx = draw_tag(draw, tx, cur_y, portion_label, TAG_DEFAULT, tag_f)
+    # cooking_method: NOT rendered (降为内部字段 per PRD)
+    # portion_size:   NOT rendered (deleted per PRD)
+    # calorie_level:  NOT rendered (deleted per PRD)
 
     # spicy / flavor
     spicy = d.get("spicy_level") or 0
@@ -417,12 +427,6 @@ def draw_dish(canvas, draw, dish, dish_idx, x, y, col_w, multi_col, tmpdir, is_l
         tx = draw_tag(draw, tx, cur_y, spicy_label, TAG_SPICY, tag_f)
     elif d.get("flavor"):
         tx = draw_tag(draw, tx, cur_y, d["flavor"], TAG_DEFAULT, tag_f)
-
-    # calorie
-    cal = d.get("calorie_level") or ""
-    cal_label = CALORIE_LABEL.get(cal)
-    if cal_label:
-        tx = draw_tag(draw, tx, cur_y, cal_label, TAG_CALORIE, tag_f)
 
     # price
     price = d.get("price")
@@ -436,19 +440,19 @@ def draw_dish(canvas, draw, dish, dish_idx, x, y, col_w, multi_col, tmpdir, is_l
         price_label = f"{sym}{ps}" if sym else ps
         tx = draw_tag(draw, tx, cur_y, price_label, TAG_PRICE, tag_f)
 
-    # dietary circles
+    # dietary circles — solid filled, white text (菜名行右侧)
     dietary = d.get("dietary_tags") or []
-    for dtag in dietary[:2]:
+    F_DIETARY = _font("/System/Library/Fonts/Hiragino Sans GB.ttc", 11, 0)
+    DIET_CIRCLE_D = 22   # diameter
+    for dtag in dietary[:4]:
         dl = DIETARY_LABEL.get(dtag)
         if dl:
-            dc = DIETARY_COLORS.get(dtag, ("#888", "#888"))
-            draw.ellipse((tx, cur_y, tx + TAG_H, cur_y + TAG_H),
-                         outline=hex_to_rgb(dc[0]), width=1,
-                         fill=hex_to_rgb(COLOR_CANVAS))
-            draw.text((tx + TAG_H // 2, cur_y + TAG_H // 2), dl,
-                      font=_font("/System/Library/Fonts/Hiragino Sans GB.ttc", 11, 0),
-                      anchor="mm", fill=hex_to_rgb(dc[1]))
-            tx += TAG_H + TAG_GAP
+            dc_bg, _ = DIETARY_COLORS.get(dtag, ("#888888", "#888888"))
+            draw.ellipse((tx, cur_y, tx + DIET_CIRCLE_D, cur_y + DIET_CIRCLE_D),
+                         fill=hex_to_rgb(dc_bg))
+            draw.text((tx + DIET_CIRCLE_D // 2, cur_y + DIET_CIRCLE_D // 2), dl,
+                      font=F_DIETARY, anchor="mm", fill=(255, 255, 255))
+            tx += DIET_CIRCLE_D + TAG_GAP
 
     cur_y += TAG_H + GAP_TAGS_WARN
 
