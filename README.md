@@ -1,98 +1,39 @@
-# menu-vision skill
+# Menu Vision · 拍菜单变图
 
-把任意菜单照片（中/英/法/意/德/日等多语言）→ 识别每道菜 → 中文摘要 + 推荐度 → AI 生成菜品图 → 合成图文菜单。
+把菜单照片转成中英文菜品说明、价格和 AI 菜品示意图，合成一张 PNG。支持在 macOS 终端独立运行，或作为 Claude Code 技能使用。
 
-**适合**：出国旅行看不懂菜单 / 国内文学化菜名（"蚂蚁上树"是啥）/ 给朋友推荐菜。
+## 1. 安装
 
-## 安装
-
-需要的环境：
-- macOS（Linux/Windows 需要改字体路径）
-- Claude Code CLI
-- 系统已装：`bash` / `curl` / `jq` / `python3` (>=3.9, 含 `Pillow`)
-
-如果 Pillow 没装：
-```bash
-pip3 install Pillow
-```
-
-### 把 skill 装到 Claude Code
+需要 Python 3.9+ 和 Pillow。排版使用 macOS 字体。
 
 ```bash
-git clone git@github.com:hui77anna/menu-vision-skill.git ~/.claude/skills/menu-vision
-chmod +x ~/.claude/skills/menu-vision/scripts/menu_vision.sh
+git clone https://github.com/hui77anna/menu-vision-skill.git ~/.claude/skills/menu-vision
+cd ~/.claude/skills/menu-vision
+python3 -m pip install 'Pillow>=10'
 ```
 
-Claude Code 重启后会自动 load 这个 skill。
+## 2. 填入自己的 API Key
 
-## 用法
+在 [OpenAI 控制台](https://platform.openai.com/api-keys) 创建有视觉识别和生图权限的密钥。需要可用的 API 余额。
 
-### 方式 A — 在 Claude Code 里自然触发
-
-把菜单照片拖进对话 + 说：
-
-> 识别这张菜单
-
-Claude 会自动调用 menu-vision skill，输出：
-1. 立刻显示文字识别结果（菜名 / 中文摘要 / 推荐度 / 价格）
-2. 并行生图（缓存命中秒返回）
-3. 合成一张 SPECIALS 风格图文菜单 PNG
-4. 自动 `open` 在 Preview / 默认看图软件
-
-### 方式 B — 直接命令行
+**Mac 用户双击仓库里的「配置 API Key.command」**，在隐藏输入框里粘贴密钥，点击「保存」。如果系统阻止打开，或希望在终端输入，运行以下命令，粘贴密钥后回车（输入时不会显示字符）。
 
 ```bash
-~/.claude/skills/menu-vision/scripts/menu_vision.sh ~/Desktop/menu.jpg
+./scripts/menu_vision.sh --configure
 ```
 
-支持本地路径或 HTTPS URL：
+重新运行即可更换。密钥以明文保存在本机 `~/.config/menu-vision/openai.key`（权限 600），不写入仓库。运行 `./scripts/menu_vision.sh --forget` 删除本机文件，不会撤销云端密钥。没有保存文件时会读取当前环境的 `OPENAI_API_KEY`，两者都没有时在交互终端提示输入。请勿将密钥发给聊天助手或提交到 Git。
+
+## 3. 生成图文菜单
 
 ```bash
-~/.claude/skills/menu-vision/scripts/menu_vision.sh https://example.com/menu.png
+./scripts/menu_vision.sh ~/Desktop/menu.jpg
+# 只给第一道菜配图
+./scripts/menu_vision.sh ~/Desktop/menu.jpg --limit 1
 ```
 
-输出文件在 `mktemp` 临时目录，脚本退出时会 echo 路径。
+也可以用无需跳转的 HTTPS 图片直链，或在 Claude Code 里输入 `/menu-vision ~/Desktop/menu.jpg`。请使用可信图片。脚本会打印临时输出目录，并在 Mac 打开 `menu_compiled.png`。需要长期保留时请另存。
 
-## 后端
+菜单照片直接发给 OpenAI 的 gpt-4.1-mini，菜品描述交给 gpt-image-1.5。**费用从你自己的 API 账户扣除**。每次识别一次，默认只给前 3 道菜配图，其他菜保留文字。用 `--limit 8` 可调到最多 8 张。中途失败时，已完成的请求也可能计费。
 
-skill 调用一个已部署的 Vercel backend（默认 `https://backend-one-delta-77.vercel.app`）做识别 + 生图：
-- `/api/recognize` — GPT-4o vision 识别 + 中文摘要
-- `/api/generate` — OpenAI gpt-image-2 medium 生图 + Upstash Redis + Vercel Blob 永久缓存
-
-跨菜单 canonical_name 归一缓存：不同店写法的"麻婆豆腐 / 老麻婆豆腐 / 麻辣豆腐"共享同一张图。
-
-### 自定义 backend
-
-如果你部署了自己的 backend：
-
-```bash
-export MENU_VISION_BACKEND="https://your-backend.vercel.app"
-~/.claude/skills/menu-vision/scripts/menu_vision.sh menu.jpg
-```
-
-## 输出示例
-
-合成菜单图（1200×1850 PNG）：
-- 顶部 "S P E C I A L S" 标题
-- 每道菜一行：左侧 AI 菜品图 + 中间菜名 / 副标题 / 中文摘要 + 右侧价格（含货币符号）
-- 虚线分隔，仿 fine-dining 菜单版式
-
-## 技术细节
-
-- 识别：GPT-4o vision（多语言菜单，输出 JSON）
-- 生图：OpenAI gpt-image-2 medium 质量
-- 缓存：Upstash Redis index + Vercel Blob CDN 存图，90 天 TTL
-- 并行调用：每道菜独立 HTTP 请求，绕开 Vercel hobby plan 60s function timeout
-- 拼版：Python PIL，macOS 系统字体 Georgia (Italic) + Hiragino Sans GB（中文）
-
-## 成本
-
-- 第一次新菜：~$0.04/张 (medium quality)
-- 缓存命中：$0
-- 7 道菜首张冷启 menu：~$0.30
-- 重复菜命中：~$0
-- Vercel Blob 永久存储 + Upstash Redis 90 天 TTL
-
-## License
-
-MIT
+可选：将 profile.example.json 复制到安装目录下的 profile.json，按需填写饮食偏好。偏好只在本地用于提醒。图片仅供参考，过敏原请向餐厅确认。

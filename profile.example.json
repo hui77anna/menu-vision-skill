@@ -1,5 +1,5 @@
 {
-  "_note": "Copy this file to profile.json in the same dir to enable personalized scoring. profile.json is .gitignored.",
+  "_note": "Copy this file to profile.json in the same dir to enable personalized warnings. profile.json is .gitignored.",
   "max_spicy": 3,
   "allergens": ["peanut"],
   "dietary_restrictions": [],
